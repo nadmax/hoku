@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hoku-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hoku-operator
+  namespace: hoku-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hoku-operator
+rules:
+  - apiGroups: ["hoku.dev"]
+    resources: ["organizations", "teams", "environments", "applications"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["hoku.dev"]
+    resources: ["organizations/status", "teams/status", "environments/status", "applications/status"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["namespaces", "resourcequotas", "limitranges"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "patch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "patch"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["rolebindings"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["bind"]
+    resourceNames: ["hoku-admin", "hoku-developer", "hoku-viewer", "hoku-org-manager", "hoku-org-member"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hoku-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hoku-operator
+subjects:
+  - kind: ServiceAccount
+    name: hoku-operator
+    namespace: hoku-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hoku-operator
+  namespace: hoku-system
+  labels:
+    app.kubernetes.io/name: hoku-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hoku-operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hoku-operator
+    spec:
+      serviceAccountName: hoku-operator
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: operator
+          image: ghcr.io/nadmax/hoku-operator:0.1.0
+          env:
+            - name: RUST_LOG
+              value: "info,kube=warn"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
